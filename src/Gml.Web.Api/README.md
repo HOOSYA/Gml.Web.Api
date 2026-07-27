@@ -1,10 +1,10 @@
 ![Banner](https://github.com/user-attachments/assets/48ab1c5d-6c38-4d1a-80ba-92db9afe8437)
 
 
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/Gml-Launcher/Gml.Web.Api/docker-package-publish.yml?label=Tests&style=for-the-badge&branch=master)
-![GitHub contributors](https://img.shields.io/github/contributors/Gml-Launcher/Gml.Web.Api?style=for-the-badge)
-![Size](https://img.shields.io/github/repo-size/Gml-Launcher/Gml.Web.Api?style=for-the-badge)
-![License](https://img.shields.io/github/license/Gml-Launcher/Gml.Web.Api?style=for-the-badge)
+![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/HOOSYA/Gml.Web.Api/docker-package-publish.yml?label=Tests&style=for-the-badge&branch=master)
+![GitHub contributors](https://img.shields.io/github/contributors/HOOSYA/Gml.Web.Api?style=for-the-badge)
+![Size](https://img.shields.io/github/repo-size/HOOSYA/Gml.Web.Api?style=for-the-badge)
+![License](https://img.shields.io/github/license/HOOSYA/Gml.Web.Api?style=for-the-badge)
 
 # Gml.Web.Api
 

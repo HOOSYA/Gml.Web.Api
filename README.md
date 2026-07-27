@@ -25,7 +25,7 @@ Follow these steps to clone, configure, and run the Gml.Web.Api project.
 Clone the repository using Git:
 
 ```bash
-git clone --recursive https://github.com/Gml-Launcher/Gml.Web.Api.git
+git clone --recursive https://github.com/HOOSYA/Gml.Web.Api.git
 cd Gml.Web.Api
 ```
 
@@ -156,5 +156,5 @@ Replace `/path/to/local/db` with a local directory to store the SQLite database 
 ## Additional Notes
 
 - For production, configure HTTPS and use a reverse proxy (e.g., Nginx).
-- Monitor the API using the Gml.Web.Client dashboard from the [Gml.Backend repository](https://github.com/Gml-Launcher/Gml.Backend).
-- Visit the [Gml-Launcher organization](https://github.com/Gml-Launcher) or open an issue in this repository for support.
+- Monitor the API using the Gml.Web.Client dashboard from the [Gml.Backend repository](https://github.com/HOOSYA/Gml.Backend).
+- Visit the [HOOSYA organization](https://github.com/HOOSYA) or open an issue in this repository for support.

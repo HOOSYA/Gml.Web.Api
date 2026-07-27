@@ -8,7 +8,7 @@ namespace Gml.Web.Api.Core.Hubs;
 
 public class GitHubLauncherHub(IGitHubService gitHubService, IGmlManager gmlManager) : BaseHub
 {
-    private const string _launcherGitHub = "https://github.com/Gml-Launcher/Gml.Launcher";
+    private const string _launcherGitHub = "https://github.com/HOOSYA/Gml.Launcher";
 
     public async Task Download(string branchName, string host, string folderName)
     {
@@ -28,7 +28,7 @@ public class GitHubLauncherHub(IGitHubService gitHubService, IGmlManager gmlMana
 
             ChangeProgress(nameof(GitHubLauncherHub), 5);
             var allowedVersions = await gitHubService
-                .GetRepositoryTags("Gml-Launcher", "Gml.Launcher");
+                .GetRepositoryTags("HOOSYA", "Gml.Launcher");
 
             if (allowedVersions.All(c => c != branchName))
             {

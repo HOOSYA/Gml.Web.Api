@@ -42,7 +42,7 @@ public class GitHubService : IGitHubService
 
     public async Task<IEnumerable<string>> GetRepositoryTags(string user, string repository)
     {
-        var url = "https://api.github.com/repos/Gml-Launcher/Gml.Launcher/tags";
+        var url = "https://api.github.com/repos/HOOSYA/Gml.Launcher/tags";
 
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("request");
 
@@ -71,7 +71,7 @@ public class GitHubService : IGitHubService
     //     var zipPath = $"{projectPath}/{branchName}.zip";
     //     var extractPath = NormalizePath(projectPath, branchName);
     //
-    //     var url = $"https://github.com/Gml-Launcher/Gml.Launcher/archive/refs/tags/{branchName}.zip";
+    //     var url = $"https://github.com/HOOSYA/Gml.Launcher/archive/refs/tags/{branchName}.zip";
     //
     //     using (var client = new HttpClient())
     //     {
