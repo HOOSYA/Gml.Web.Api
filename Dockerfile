@@ -9,10 +9,9 @@ USER $APP_UID
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["src/Gml.Web.Api/Gml.Web.Api.csproj", "src/Gml.Web.Api/"]
-COPY ["src/plugins/Gml.Web.Api.EndpointSDK/Gml.Web.Api.EndpointSDK.csproj", "src/plugins/Gml.Web.Api.EndpointSDK/"]
-RUN dotnet restore "src/Gml.Web.Api/Gml.Web.Api.csproj"
+# src/Gml.Core is a git submodule: check it out before building (git submodule update --init)
 COPY . .
+RUN dotnet restore "src/Gml.Web.Api/Gml.Web.Api.csproj"
 WORKDIR "/src/src/Gml.Web.Api"
 RUN dotnet build "./Gml.Web.Api.csproj" -c $BUILD_CONFIGURATION -o /app/build
 

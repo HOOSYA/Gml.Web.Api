@@ -1,0 +1,3 @@
+[submodule "src/Gml.Core"]
+	path = src/Gml.Core
+	url = https://github.com/HOOSYA/Gml.Core.git

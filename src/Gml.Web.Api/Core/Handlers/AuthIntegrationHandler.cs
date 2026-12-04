@@ -191,6 +191,16 @@ public class AuthIntegrationHandler : IAuthIntegrationHandler
 
             if (user is not null && accessTokenService.ValidateToken(user.AccessToken))
             {
+                // Auto sign-in by token must be visible in the history too. Older launchers send no X-HWID.
+                var hwid = context.Request.Headers["X-HWID"].ToString();
+
+                await gmlManager.Users.RegisterAuth(
+                    user,
+                    userAgent,
+                    context.Request.Protocol,
+                    context.ParseRemoteAddress(),
+                    string.IsNullOrWhiteSpace(hwid) ? null : hwid);
+
                 return await HandleAuthenticatedUser(context, gmlManager, mapper, user, userAgent);
             }
 
