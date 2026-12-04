@@ -23,59 +23,137 @@ public class PluginsService
             : configured);
     }
 
+    // archives only: nothing here is loaded until it is installed
+    private DirectoryInfo CatalogDirectory => new(Path.Combine(_pluginsDirectory.FullName, "_catalog"));
+
+    private FileInfo CatalogFile(Guid id) => new(Path.Combine(CatalogDirectory.FullName, $"{id}.zip"));
+
     /// <summary>
-    /// Installs a module from a ZIP: product.json in the root, backend/*.dll, frontend/*.js.
-    /// Returns an error message, or null on success. The DLLs run inside the API process.
+    /// Adds a module archive to the catalog: product.json in the root, backend/*.dll, frontend/*.js.
+    /// A new archive with the same Id replaces the old one. Returns an error message, or null.
     /// </summary>
-    public async Task<string?> InstallFromArchive(Stream archiveStream)
+    public async Task<string?> AddToCatalog(Stream archiveStream)
+    {
+        using var buffer = new MemoryStream();
+        await archiveStream.CopyToAsync(buffer);
+        buffer.Position = 0;
+
+        var (product, error) = ReadManifest(buffer);
+
+        if (product is null)
+            return error;
+
+        CatalogDirectory.Create();
+        await File.WriteAllBytesAsync(CatalogFile(product.Id).FullName, buffer.ToArray());
+
+        return null;
+    }
+
+    public IReadOnlyList<ProductReadDto> GetCatalog()
+    {
+        if (!CatalogDirectory.Exists)
+            return [];
+
+        return CatalogDirectory.GetFiles("*.zip")
+            .Select(file =>
+            {
+                using var stream = file.OpenRead();
+                return ReadManifest(stream).Product;
+            })
+            .Where(product => product is not null)
+            .Select(product => product!)
+            .OrderBy(product => product.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public bool RemoveFromCatalog(Guid id)
+    {
+        var file = CatalogFile(id);
+
+        if (!file.Exists)
+            return false;
+
+        file.Delete();
+        return true;
+    }
+
+    /// <summary>Installs a module from the catalog. The DLLs run inside the API process.</summary>
+    public async Task<string?> Install(Guid id)
+    {
+        var file = CatalogFile(id);
+
+        if (!file.Exists)
+            return "Модуля нет в каталоге";
+
+        if (_products.ContainsKey(id.ToString()))
+            return "Этот модуль уже установлен, сначала удалите его";
+
+        await using var stream = file.OpenRead();
+        var (product, error) = ReadManifest(stream);
+
+        if (product is null)
+            return error;
+
+        var pluginDirectory = new DirectoryInfo(Path.Combine(_pluginsDirectory.FullName, id.ToString()));
+
+        if (pluginDirectory.Exists)
+            pluginDirectory.Delete(true);
+
+        pluginDirectory.Create();
+
+        stream.Position = 0;
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+        {
+            // ExtractToDirectory rejects entries that would land outside the directory
+            archive.ExtractToDirectory(pluginDirectory.FullName, true);
+        }
+
+        // the list of installed modules is restored from this file on start
+        await File.WriteAllTextAsync(Path.Combine(pluginDirectory.FullName, "product.json"),
+            JsonConvert.SerializeObject(product, Formatting.Indented));
+
+        _products.TryAdd(product.Id.ToString(), product);
+
+        var assemblyDirectory = new DirectoryInfo(Path.Combine(pluginDirectory.FullName, "backend"));
+
+        if (assemblyDirectory.Exists)
+        {
+            foreach (var dll in assemblyDirectory.GetFiles("*.dll"))
+                _pluginsManager.LoadPlugin(dll.FullName);
+        }
+
+        return null;
+    }
+
+    private static (ProductReadDto? Product, string? Error) ReadManifest(Stream stream)
     {
         try
         {
-            using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, true);
 
             var manifest = archive.GetEntry("product.json");
 
             if (manifest is null)
-                return "В корне архива нет product.json";
+                return (null, "В корне архива нет product.json");
 
             using var reader = new StreamReader(manifest.Open());
-            var product = JsonConvert.DeserializeObject<ProductReadDto>(await reader.ReadToEndAsync());
+            var product = JsonConvert.DeserializeObject<ProductReadDto>(reader.ReadToEnd());
 
             if (product is null || product.Id == Guid.Empty || string.IsNullOrWhiteSpace(product.Name))
-                return "В product.json нужны поля Id (GUID) и Name";
+                return (null, "В product.json нужны поля Id (GUID) и Name");
 
-            if (_products.ContainsKey(product.Id.ToString()))
-                return "Этот модуль уже установлен, сначала удалите его";
+            product.Description ??= string.Empty;
+            product.Categories ??= [];
 
-            var pluginDirectory = new DirectoryInfo(Path.Combine(_pluginsDirectory.FullName, product.Id.ToString()));
-
-            if (pluginDirectory.Exists)
-                pluginDirectory.Delete(true);
-
-            pluginDirectory.Create();
-
-            // ExtractToDirectory rejects entries that would land outside the directory
-            archive.ExtractToDirectory(pluginDirectory.FullName, true);
-
-            _products.TryAdd(product.Id.ToString(), product);
-
-            var assemblyDirectory = new DirectoryInfo(Path.Combine(pluginDirectory.FullName, "backend"));
-
-            if (assemblyDirectory.Exists)
-            {
-                foreach (var dll in assemblyDirectory.GetFiles("*.dll"))
-                    _pluginsManager.LoadPlugin(dll.FullName);
-            }
-
-            return null;
+            return (product, null);
         }
         catch (InvalidDataException)
         {
-            return "Файл не является корректным ZIP-архивом";
+            return (null, "Файл не является корректным ZIP-архивом");
         }
         catch (JsonException)
         {
-            return "Не удалось прочитать product.json";
+            return (null, "Не удалось прочитать product.json");
         }
     }
 

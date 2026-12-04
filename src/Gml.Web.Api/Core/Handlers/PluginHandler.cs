@@ -104,10 +104,34 @@ public abstract class PluginHandler : IPluginHandler
         }
 
         await using var stream = file.OpenReadStream();
-        var error = await pluginsService.InstallFromArchive(stream);
+        var error = await pluginsService.AddToCatalog(stream);
+
+        return error is null
+            ? Results.Ok(ResponseMessage.Create("Модуль добавлен в каталог", HttpStatusCode.OK))
+            : Results.BadRequest(ResponseMessage.Create(error, HttpStatusCode.BadRequest));
+    }
+
+    public static Task<IResult> GetCatalog(PluginsService pluginsService)
+    {
+        return Task.FromResult(Results.Ok(ResponseMessage.Create(pluginsService.GetCatalog(), string.Empty,
+            HttpStatusCode.OK)));
+    }
+
+    public static Task<IResult> RemoveFromCatalog(Guid id, PluginsService pluginsService)
+    {
+        return Task.FromResult(pluginsService.RemoveFromCatalog(id)
+            ? Results.Ok(ResponseMessage.Create("Модуль убран из каталога", HttpStatusCode.OK))
+            : Results.NotFound(ResponseMessage.Create("Модуля нет в каталоге", HttpStatusCode.NotFound)));
+    }
+
+    public static async Task<IResult> InstallPlugin(PluginInstallDto plugin, PluginsService pluginsService)
+    {
+        var error = await pluginsService.Install(plugin.Id);
 
         return error is null
             ? Results.Ok(ResponseMessage.Create("Модуль установлен", HttpStatusCode.OK))
             : Results.BadRequest(ResponseMessage.Create(error, HttpStatusCode.BadRequest));
     }
 }
+
+public record PluginInstallDto(Guid Id);

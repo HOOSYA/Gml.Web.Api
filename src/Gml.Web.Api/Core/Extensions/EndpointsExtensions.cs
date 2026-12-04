@@ -1144,14 +1144,32 @@ public static class EndpointsExtensions
         app.MapPost("/api/v1/plugins/upload", PluginHandler.UploadPlugin)
             .WithOpenApi(generatedOperation =>
             {
-                generatedOperation.Summary = "Установка модуля из ZIP-архива";
+                generatedOperation.Summary = "Добавление архива модуля в каталог";
                 return generatedOperation;
             })
-            .WithDescription("Установка модуля из ZIP-архива")
+            .WithDescription("Добавление архива модуля в каталог")
             .WithName("Upload plugin")
             .WithTags("Plugins")
             .RequireAuthorization(c => c.RequireRole("Admin"));
 
+
+        app.MapGet("/api/v1/plugins/catalog", PluginHandler.GetCatalog)
+            .WithDescription("Каталог модулей")
+            .WithName("Plugin catalog")
+            .WithTags("Plugins")
+            .RequireAuthorization(c => c.RequireRole("Admin"));
+
+        app.MapDelete("/api/v1/plugins/catalog/{id:guid}", PluginHandler.RemoveFromCatalog)
+            .WithDescription("Убрать модуль из каталога")
+            .WithName("Remove from plugin catalog")
+            .WithTags("Plugins")
+            .RequireAuthorization(c => c.RequireRole("Admin"));
+
+        app.MapPost("/api/v1/plugins/install", PluginHandler.InstallPlugin)
+            .WithDescription("Установка модуля из каталога")
+            .WithName("Install plugin")
+            .WithTags("Plugins")
+            .RequireAuthorization(c => c.RequireRole("Admin"));
 
         app.MapGet("/api/v1/plugins", PluginHandler.GetInstalledPlugins)
             .WithOpenApi(generatedOperation =>

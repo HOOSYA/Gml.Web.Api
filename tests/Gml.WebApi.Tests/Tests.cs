@@ -873,11 +873,16 @@ public class Tests
             { new ByteArrayContent(archive.ToArray()), "file", "module.zip" }
         };
 
-        var response = await _httpClient.PostAsync("/api/v1/plugins/upload", form);
+        var upload = await _httpClient.PostAsync("/api/v1/plugins/upload", form);
+        var catalog = await _httpClient.GetStringAsync("/api/v1/plugins/catalog");
+        var response = await _httpClient.PostAsync("/api/v1/plugins/install",
+            TestHelper.CreateJsonObject(new { Id = _pluginId }));
         var list = await _httpClient.GetStringAsync("/api/v1/plugins");
 
         Assert.Multiple(() =>
         {
+            Assert.That(upload.IsSuccessStatusCode, Is.True);
+            Assert.That(catalog, Does.Contain("UnitTestModule"));
             Assert.That(response.IsSuccessStatusCode, Is.True);
             Assert.That(list, Does.Contain("UnitTestModule"));
         });
@@ -898,6 +903,8 @@ public class Tests
     public async Task RemovePlugin()
     {
         var response = await _httpClient.DeleteAsync($"/api/v1/plugins/{_pluginId}");
+        var fromCatalog = await _httpClient.DeleteAsync($"/api/v1/plugins/catalog/{_pluginId}");
+        Assert.That(fromCatalog.IsSuccessStatusCode, Is.True);
 
         Assert.Multiple(() => { Assert.That(response.IsSuccessStatusCode, Is.True); });
     }
