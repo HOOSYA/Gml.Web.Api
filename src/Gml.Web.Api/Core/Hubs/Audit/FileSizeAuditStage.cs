@@ -23,8 +23,8 @@ public class FileSizeAuditStage : AuditStageBase
     public override async Task Evaluate()
     {
         var tempDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "temp");
-        var assetsDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "shared data");
-        var gameDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "game data");
+        var assetsDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "assets");
+        var gameDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "clients");
         var launcherDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "Launcher");
         var launcherBuildsDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "LauncherBuilds");
         var attachmentsDirectory = Path.Combine(_gmlManager.LauncherInfo.InstallationDirectory, "Attachments");
