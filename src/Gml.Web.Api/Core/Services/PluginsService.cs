@@ -1,9 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.IO.Compression;
-using System.Net.Http.Headers;
 using Gml.Dto.Marketplace;
-using Gml.Dto.Messages;
-using Gml.Web.Api.Core.Options;
 using Newtonsoft.Json;
 
 namespace Gml.Web.Api.Core.Services;
@@ -11,75 +8,74 @@ namespace Gml.Web.Api.Core.Services;
 public class PluginsService
 {
     private readonly PluginAssemblyManager _pluginsManager;
-    private HttpClient _httpClient;
-
     private DirectoryInfo _pluginsDirectory;
     private ConcurrentDictionary<string, ProductReadDto> _products = new();
     public IReadOnlyDictionary<string, ProductReadDto> Products => _products.AsReadOnly();
 
-    public PluginsService(IHttpClientFactory httpClientFactory, PluginAssemblyManager pluginsManager)
+    public PluginsService(PluginAssemblyManager pluginsManager)
     {
         _pluginsManager = pluginsManager;
-        _httpClient = httpClientFactory.CreateClient(HttpClientNames.MarketService);
+        // next to the application, not next to the dotnet host: that folder is read only in the container
+        var configured = Environment.GetEnvironmentVariable("PLUGINS_PATH");
 
-        var rootDirectory = Environment.ProcessPath ?? AppDomain.CurrentDomain.BaseDirectory;
-
-        _pluginsDirectory = new(Path.Combine(Path.GetDirectoryName(rootDirectory)!, "plugins"));
+        _pluginsDirectory = new(string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(AppContext.BaseDirectory, "plugins")
+            : configured);
     }
 
-    public async Task<bool> CanInstall(string recloudToken, Guid pluginId)
+    /// <summary>
+    /// Installs a module from a ZIP: product.json in the root, backend/*.dll, frontend/*.js.
+    /// Returns an error message, or null on success. The DLLs run inside the API process.
+    /// </summary>
+    public async Task<string?> InstallFromArchive(Stream archiveStream)
     {
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", recloudToken);
+        try
+        {
+            using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
 
-        var data = await _httpClient.GetAsync($"/api/v1/marketplace/products/{pluginId}/check");
+            var manifest = archive.GetEntry("product.json");
 
-        return data.IsSuccessStatusCode && !_products.ContainsKey(pluginId.ToString());
-    }
+            if (manifest is null)
+                return "В корне архива нет product.json";
 
-    public async Task Install(string recloudToken, Guid pluginId)
-    {
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", recloudToken);
+            using var reader = new StreamReader(manifest.Open());
+            var product = JsonConvert.DeserializeObject<ProductReadDto>(await reader.ReadToEndAsync());
 
-        if (!_pluginsDirectory.Exists)
-            _pluginsDirectory.Create();
+            if (product is null || product.Id == Guid.Empty || string.IsNullOrWhiteSpace(product.Name))
+                return "В product.json нужны поля Id (GUID) и Name";
 
-        var pluginDirectory = new DirectoryInfo(Path.Combine(_pluginsDirectory.FullName, pluginId.ToString()));
-        var assemblyDirectory = new DirectoryInfo(Path.Combine(pluginDirectory.FullName, "backend"));
+            if (_products.ContainsKey(product.Id.ToString()))
+                return "Этот модуль уже установлен, сначала удалите его";
 
-        if (!pluginDirectory.Exists)
+            var pluginDirectory = new DirectoryInfo(Path.Combine(_pluginsDirectory.FullName, product.Id.ToString()));
+
+            if (pluginDirectory.Exists)
+                pluginDirectory.Delete(true);
+
             pluginDirectory.Create();
 
-        if (!assemblyDirectory.Exists)
-            assemblyDirectory.Create();
+            // ExtractToDirectory rejects entries that would land outside the directory
+            archive.ExtractToDirectory(pluginDirectory.FullName, true);
 
-        var pluginInfo = await _httpClient.GetAsync($"/api/v1/marketplace/products/{pluginId}");
-        var pluginFile = await _httpClient.GetStreamAsync($"/api/v1/marketplace/products/{pluginId}/download");
+            _products.TryAdd(product.Id.ToString(), product);
 
-        var content = await pluginInfo.Content.ReadAsStringAsync();
-        var product = JsonConvert.DeserializeObject<ResponseMessage<ProductReadDto>>(content);
+            var assemblyDirectory = new DirectoryInfo(Path.Combine(pluginDirectory.FullName, "backend"));
 
-        if (product?.Data != null)
-        {
-            _products.TryAdd(product.Data.Id.ToString(), product.Data);
-            await File.WriteAllTextAsync(Path.Combine(pluginDirectory.FullName, "product.json"), JsonConvert.SerializeObject(product.Data, Formatting.Indented));
+            if (assemblyDirectory.Exists)
+            {
+                foreach (var dll in assemblyDirectory.GetFiles("*.dll"))
+                    _pluginsManager.LoadPlugin(dll.FullName);
+            }
+
+            return null;
         }
-
-        var pluginZipPath = Path.Combine(pluginDirectory.FullName, "plugin.zip");
-
-        await using (var fileStream = File.Create(pluginZipPath))
+        catch (InvalidDataException)
         {
-            await pluginFile.CopyToAsync(fileStream);
+            return "Файл не является корректным ZIP-архивом";
         }
-
-        ZipFile.ExtractToDirectory(pluginZipPath, pluginDirectory.FullName, true);
-
-        File.Delete(pluginZipPath);
-
-        var dlls = assemblyDirectory.GetFiles("*.dll");
-
-        foreach (var dll in dlls)
+        catch (JsonException)
         {
-            _pluginsManager.LoadPlugin(dll.FullName);
+            return "Не удалось прочитать product.json";
         }
     }
 

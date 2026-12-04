@@ -1,9 +1,7 @@
 using System.Collections.Frozen;
 using System.Diagnostics.Tracing;
-using System.IO.Compression;
 using System.Net;
 using System.Text;
-using Gml.Domains.Plugins;
 using Gml.Dto.Messages;
 using Gml.Web.Api.Core.Options;
 using Gml.Web.Api.Core.Services;
@@ -97,45 +95,19 @@ public abstract class PluginHandler : IPluginHandler
         }
     }
 
-    public static async Task<IResult> InstallPlugin(HttpContext context, RecloudPluginCreateDto plugin,
-        PluginsService pluginsService)
+    public static async Task<IResult> UploadPlugin(HttpContext context, PluginsService pluginsService)
     {
-        var token = context.Request.Headers["recloud-id-token"].ToString();
-
-        if (string.IsNullOrEmpty(token))
+        if (!context.Request.HasFormContentType ||
+            (await context.Request.ReadFormAsync()).Files.FirstOrDefault() is not { Length: > 0 } file)
         {
-            return Results.BadRequest(ResponseMessage.Create("Не указан системный токен RecloudID",
-                HttpStatusCode.BadRequest));
+            return Results.BadRequest(ResponseMessage.Create("Не передан архив модуля", HttpStatusCode.BadRequest));
         }
 
-        var canInstall = await pluginsService.CanInstall(token, plugin.Id);
+        await using var stream = file.OpenReadStream();
+        var error = await pluginsService.InstallFromArchive(stream);
 
-        if (!canInstall)
-            return Results.BadRequest(ResponseMessage.Create(
-                "У вас недостаточно прав для установки данного расширения или плагин уже установлен",
-                HttpStatusCode.OK));
-
-        await pluginsService.Install(token, plugin.Id);
-
-        return Results.Ok(ResponseMessage.Create("Плагин успешно установлен", HttpStatusCode.OK));
-    }
-
-    private static void ExtractPlugin(string pluginsDirectory, string zipPath)
-    {
-        var pluginNameAndVersion = Path.GetFileNameWithoutExtension(zipPath).Substring("plugin-".Length);
-
-        var versionStartIndex = pluginNameAndVersion.IndexOf("-v", StringComparison.Ordinal) + 2;
-        var pluginName = pluginNameAndVersion.Substring(0, versionStartIndex - 2);
-        var pluginVersion = pluginNameAndVersion.Substring(versionStartIndex);
-
-        var extractPath = Path.Combine(pluginsDirectory, pluginName, $"v{pluginVersion}");
-
-        if (!Directory.Exists(extractPath))
-        {
-            Directory.CreateDirectory(extractPath);
-        }
-
-        ZipFile.ExtractToDirectory(zipPath, extractPath, true);
-        File.Delete(zipPath);
+        return error is null
+            ? Results.Ok(ResponseMessage.Create("Модуль установлен", HttpStatusCode.OK))
+            : Results.BadRequest(ResponseMessage.Create(error, HttpStatusCode.BadRequest));
     }
 }

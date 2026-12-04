@@ -1141,14 +1141,14 @@ public static class EndpointsExtensions
 
         #region Plugins
 
-        app.MapPost("/api/v1/plugins/install", PluginHandler.InstallPlugin)
+        app.MapPost("/api/v1/plugins/upload", PluginHandler.UploadPlugin)
             .WithOpenApi(generatedOperation =>
             {
-                generatedOperation.Summary = "Установка плагина в систему";
+                generatedOperation.Summary = "Установка модуля из ZIP-архива";
                 return generatedOperation;
             })
-            .WithDescription("Установка плагина в систему")
-            .WithName("Install plugin")
+            .WithDescription("Установка модуля из ZIP-архива")
+            .WithName("Upload plugin")
             .WithTags("Plugins")
             .RequireAuthorization(c => c.RequireRole("Admin"));
 

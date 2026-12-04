@@ -25,6 +25,7 @@ public class Tests
     private readonly string _newTextureUrl = "https://test.ru";
     private readonly string _profileName = "UnitTestProfile";
     private string? _cloakUrl;
+    private readonly Guid _pluginId = Guid.NewGuid();
     private HttpClient _httpClient;
     private readonly string _serverUuid = Guid.NewGuid().ToString();
     private string? _skinUrl;
@@ -859,15 +860,27 @@ public class Tests
     [Order(52)]
     public async Task InstallPlugin()
     {
-        return;
-        var httpContent = TestHelper.CreateJsonObject(new
+        using var archive = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(archive,
+                   System.IO.Compression.ZipArchiveMode.Create, true))
         {
-            // Fill in with necessary properties
+            await using var writer = new StreamWriter(zip.CreateEntry("product.json").Open());
+            await writer.WriteAsync($"{{\"Id\":\"{_pluginId}\",\"Name\":\"UnitTestModule\"}}");
+        }
+
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(archive.ToArray()), "file", "module.zip" }
+        };
+
+        var response = await _httpClient.PostAsync("/api/v1/plugins/upload", form);
+        var list = await _httpClient.GetStringAsync("/api/v1/plugins");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.IsSuccessStatusCode, Is.True);
+            Assert.That(list, Does.Contain("UnitTestModule"));
         });
-
-        var response = await _httpClient.PostAsync("/api/v1/plugins/install", httpContent);
-
-        Assert.Multiple(() => { Assert.That(response.IsSuccessStatusCode, Is.True); });
     }
 
     [Test]
@@ -884,7 +897,7 @@ public class Tests
     [Order(54)]
     public async Task RemovePlugin()
     {
-        var response = await _httpClient.DeleteAsync("/api/v1/plugins/{name}/{version}");
+        var response = await _httpClient.DeleteAsync($"/api/v1/plugins/{_pluginId}");
 
         Assert.Multiple(() => { Assert.That(response.IsSuccessStatusCode, Is.True); });
     }
