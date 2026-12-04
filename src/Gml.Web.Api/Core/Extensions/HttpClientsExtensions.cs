@@ -30,6 +30,21 @@ public static class HttpClientsExtensions
         return services;
     }
 
+    /// <summary>LAN addresses sent by the launcher. Client input: only well formed addresses are kept.</summary>
+    public static string? ParseLocalAddresses(this HttpContext context)
+    {
+        var addresses = context.Request.Headers["X-Local-IP"].ToString()
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(value => value.Length <= 45)
+            .Select(value => IPAddress.TryParse(value, out var ip) ? ip.ToString() : null)
+            .Where(value => value is not null)
+            .Distinct()
+            .Take(4)
+            .ToArray();
+
+        return addresses.Length == 0 ? null : string.Join(", ", addresses);
+    }
+
     public static IPAddress? ParseRemoteAddress(this HttpContext context)
     {
         var headers = context.Request.Headers;

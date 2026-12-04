@@ -5,6 +5,7 @@ using Gml.Dto.Messages;
 using Gml.Dto.Player;
 using Gml.Models.User;
 using Gml.Web.Api.Core.Hubs.Controllers;
+using Gml.Web.Api.Core.Services;
 using GmlCore.Interfaces;
 using GmlCore.Interfaces.User;
 
@@ -25,7 +26,13 @@ public class PlayersHandler : IPlayersHandler
         bool? onlyBlocked,
         bool? onlyDeviceBlocked,
         PlayersSortBy? sortBy,
-        bool? sortDesc)
+        bool? sortDesc,
+        string? findLocalIp,
+        DateTime? authFrom,
+        DateTime? authTo,
+        bool? onlyMultiAccounts,
+        bool? onlyLauncherStarted,
+        bool? withoutHwid)
     {
         var hasAdvancedFilters =
             !string.IsNullOrWhiteSpace(findUuid) ||
@@ -33,13 +40,23 @@ public class PlayersHandler : IPlayersHandler
             !string.IsNullOrWhiteSpace(findHwid) ||
             (onlyBlocked.HasValue && onlyBlocked.Value) ||
             (onlyDeviceBlocked.HasValue && onlyDeviceBlocked.Value) ||
-            sortBy.HasValue;
+            sortBy.HasValue ||
+            !string.IsNullOrWhiteSpace(findLocalIp) ||
+            authFrom.HasValue ||
+            authTo.HasValue ||
+            onlyMultiAccounts == true ||
+            onlyLauncherStarted == true ||
+            withoutHwid == true;
 
         IEnumerable<IUser> players;
 
+        // Linking needs every account, not only the requested page.
+        var allUsers = (await gmlManager.Users.GetUsers()).ToList();
+        var linking = new AccountLinking(allUsers.OfType<AuthUser>());
+
         if (hasAdvancedFilters)
         {
-            players = await gmlManager.Users.GetUsers();
+            players = allUsers;
 
             if (!string.IsNullOrWhiteSpace(findName))
             {
@@ -70,6 +87,38 @@ public class PlayersHandler : IPlayersHandler
                     !string.IsNullOrEmpty(h.Hwid) && h.Hwid!.Contains(hwidPart, StringComparison.OrdinalIgnoreCase)));
             }
 
+            if (!string.IsNullOrWhiteSpace(findLocalIp))
+            {
+                var ipPart = findLocalIp.Trim();
+                players = players.Where(u => (u is AuthUser au) && au.AuthHistory.Any(h =>
+                    !string.IsNullOrEmpty(h.LocalAddress) &&
+                    h.LocalAddress!.Contains(ipPart, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (authFrom.HasValue || authTo.HasValue)
+            {
+                var from = authFrom?.ToUniversalTime() ?? DateTime.MinValue;
+                var to = authTo?.ToUniversalTime() ?? DateTime.MaxValue;
+                players = players.Where(u => (u is AuthUser au) && au.AuthHistory.Any(h =>
+                    h.Date.ToUniversalTime() >= from && h.Date.ToUniversalTime() <= to));
+            }
+
+            if (onlyMultiAccounts == true)
+            {
+                players = players.Where(u => linking.MachineAccountsCount(u.Uuid) > AccountLinking.AccountLimit);
+            }
+
+            if (onlyLauncherStarted == true)
+            {
+                players = players.Where(u => playersController.GetLauncherConnection(u.Name, out _));
+            }
+
+            if (withoutHwid == true)
+            {
+                players = players.Where(u => u is not AuthUser au ||
+                                             au.AuthHistory.All(h => string.IsNullOrWhiteSpace(h.Hwid)));
+            }
+
             if (onlyDeviceBlocked == true)
             {
                 players = players.Where(u => u.IsBannedPermanent);
@@ -94,6 +143,16 @@ public class PlayersHandler : IPlayersHandler
                             ? players.OrderByDescending(u => u.ServerExpiredDate)
                             : players.OrderBy(u => u.ServerExpiredDate);
                         break;
+                    case PlayersSortBy.LastAuth:
+                        players = desc
+                            ? players.OrderByDescending(u => u is AuthUser au ? AccountLinking.LastAuth(au) : null)
+                            : players.OrderBy(u => u is AuthUser au ? AccountLinking.LastAuth(au) : null);
+                        break;
+                    case PlayersSortBy.LinkedAccounts:
+                        players = desc
+                            ? players.OrderByDescending(u => linking.MachineAccountsCount(u.Uuid))
+                            : players.OrderBy(u => linking.MachineAccountsCount(u.Uuid));
+                        break;
                     case PlayersSortBy.Name:
                     default:
                         players = desc
@@ -116,9 +175,56 @@ public class PlayersHandler : IPlayersHandler
         foreach (var dto in result)
         {
             dto.IsLauncherStarted = playersController.GetLauncherConnection(dto.Name, out _);
+            dto.LinkedAccounts = linking.LinkedAccounts(dto.Uuid);
+            dto.HwidAccountsCount = linking.MachineAccountsCount(dto.Uuid);
+            dto.ExceedsAccountLimit = dto.HwidAccountsCount > AccountLinking.AccountLimit;
         }
 
         return Results.Ok(ResponseMessage.Create(result, "Список пользователей успешно получен", HttpStatusCode.OK));
+    }
+
+    public static async Task<IResult> GetPlayerGroups(
+        IGmlManager gmlManager,
+        string? by,
+        int? minAccounts,
+        string? find,
+        int? take,
+        int? offset)
+    {
+        var linking = new AccountLinking((await gmlManager.Users.GetUsers()).OfType<AuthUser>());
+        var minimum = Math.Max(2, minAccounts ?? 2);
+
+        List<PlayerGroupDto>? groups = (by ?? "hwid").ToLowerInvariant() switch
+        {
+            "hwid" => linking.GroupsByHwid(minimum),
+            "ip" => linking.GroupsByIp(minimum),
+            "localip" => linking.GroupsByLocalIp(minimum),
+            _ => null
+        };
+
+        if (groups is null)
+        {
+            return Results.BadRequest(ResponseMessage.Create("Неизвестный тип группировки",
+                HttpStatusCode.BadRequest));
+        }
+
+        if (!string.IsNullOrWhiteSpace(find))
+        {
+            var part = find.Trim();
+            bool Matches(string value) => value.Contains(part, StringComparison.OrdinalIgnoreCase);
+
+            groups = groups.Where(g =>
+                    Matches(g.Key) || g.Hwids.Any(Matches) || g.Addresses.Any(Matches) ||
+                    g.Accounts.Any(a => Matches(a.Name)))
+                .ToList();
+        }
+
+        var page = groups
+            .Skip(Math.Max(0, offset ?? 0))
+            .Take(Math.Clamp(take ?? 20, 1, 100))
+            .ToList();
+
+        return Results.Ok(ResponseMessage.Create(page, "Группы аккаунтов получены", HttpStatusCode.OK));
     }
 
     public static async Task<IResult> BanPlayer(
@@ -208,5 +314,7 @@ public enum PlayersSortBy
 {
     Name = 0,
     AuthCount = 1,
-    SessionExpiry = 2
+    SessionExpiry = 2,
+    LastAuth = 3,
+    LinkedAccounts = 4
 }

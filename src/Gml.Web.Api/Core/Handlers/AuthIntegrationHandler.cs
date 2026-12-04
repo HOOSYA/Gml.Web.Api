@@ -1,6 +1,7 @@
 using System.Net;
 using AutoMapper;
 using FluentValidation;
+using Gml.Core.Launcher;
 using Gml.Dto.Integration;
 using Gml.Dto.Messages;
 using Gml.Dto.Player;
@@ -137,7 +138,8 @@ public class AuthIntegrationHandler : IAuthIntegrationHandler
                 context.ParseRemoteAddress(),
                 authResult.Uuid,
                 hwid,
-                authResult.IsSlim);
+                authResult.IsSlim,
+                context.ParseLocalAddresses());
 
             player.AccessToken = accessTokenService.GenerateAccessToken(
                 player.Uuid,
@@ -194,12 +196,22 @@ public class AuthIntegrationHandler : IAuthIntegrationHandler
                 // Auto sign-in by token must be visible in the history too. Older launchers send no X-HWID.
                 var hwid = context.Request.Headers["X-HWID"].ToString();
 
+                // The hardware ban must hold for saved sessions too, not only for password sign in.
+                if (!string.IsNullOrWhiteSpace(hwid) &&
+                    await gmlManager.Users.CheckContainsHardware(new Hardware(hwid)))
+                {
+                    return Results.BadRequest(ResponseMessage.Create(
+                        "Пользователь заблокирован.",
+                        HttpStatusCode.Unauthorized));
+                }
+
                 await gmlManager.Users.RegisterAuth(
                     user,
                     userAgent,
                     context.Request.Protocol,
                     context.ParseRemoteAddress(),
-                    string.IsNullOrWhiteSpace(hwid) ? null : hwid);
+                    string.IsNullOrWhiteSpace(hwid) ? null : hwid,
+                    context.ParseLocalAddresses());
 
                 return await HandleAuthenticatedUser(context, gmlManager, mapper, user, userAgent);
             }

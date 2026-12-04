@@ -941,6 +941,18 @@ public static class EndpointsExtensions
             .Produces<ResponseMessage>((int)HttpStatusCode.BadRequest)
             .RequireAuthorization("perm:players.view");
 
+        app.MapGet("/api/v1/players/groups", PlayersHandler.GetPlayerGroups)
+            .WithOpenApi(generatedOperation =>
+            {
+                generatedOperation.Summary = "Группы аккаунтов по HWID и IP";
+                return generatedOperation;
+            })
+            .WithDescription("Группы аккаунтов по HWID и IP")
+            .WithName("Player account groups")
+            .WithTags("Players")
+            .Produces<ResponseMessage>((int)HttpStatusCode.BadRequest)
+            .RequireAuthorization("perm:players.view");
+
         app.MapPost("/api/v1/players/remove", PlayersHandler.RemovePlayer)
             .WithOpenApi(generatedOperation =>
             {
