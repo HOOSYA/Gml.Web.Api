@@ -14,7 +14,8 @@ namespace Gml.Web.Api.Core.Admin;
 public static class SentryEnvelope
 {
     private const int DetailLimit = 80;
-    private const int ValueLimit = 500;
+    // A watched player keeps everything, ordinary reports are cut later by ReportGate.
+    private const int ValueLimit = 64 * 1024;
 
     private static readonly string[] IgnoredContexts = ["trace", "ThreadPool Info", "Dynamic Code", "Memory Info"];
 

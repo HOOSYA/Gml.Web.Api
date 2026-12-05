@@ -38,7 +38,7 @@ public class Tests
         try
         {
             Environment.SetEnvironmentVariable("SECURITY_KEY", "jkuhbsfgvuk4gfikhn8i7wa34rkbqw23");
-            Environment.SetEnvironmentVariable("PROJECT_NAME", "GmlServer");
+            Environment.SetEnvironmentVariable("PROJECT_NAME", "GmlServerTests");
             Environment.SetEnvironmentVariable("MARKET_ENDPOINT", "https://gml-market.recloud.tech");
             Environment.SetEnvironmentVariable("PROJECT_DESCRIPTION", "GmlServer Description");
             Environment.SetEnvironmentVariable("PROJECT_POLICYNAME", "GmlPolicy");
@@ -69,7 +69,7 @@ public class Tests
         {
             var deleteResponse = await _httpClient.DeleteAsync($"/api/v1/profiles/{profile.Name}?removeFiles=true");
 
-            Assert.That(deleteResponse.IsSuccessStatusCode, Is.True);
+            Assert.That(deleteResponse.IsSuccessStatusCode, Is.True, await deleteResponse.Content.ReadAsStringAsync());
         }
 
         Assert.Multiple(() =>
@@ -88,8 +88,9 @@ public class Tests
         profile.Add(new StringContent(_profileName), "DisplayName");
         profile.Add(new StringContent(Address.StreetAddress()), "Description");
         profile.Add(new StringContent("1.7.10"), "Version");
-        profile.Add(new StringContent(((int)GameLoader.Forge).ToString()), "GameLoader");
-        profile.Add(new StringContent("10.13.4.1614"), "LoaderVersion");
+        // Not Forge: its installer opens an advertising page in the browser of whoever runs the tests.
+        profile.Add(new StringContent(((int)GameLoader.Vanilla).ToString()), "GameLoader");
+        profile.Add(new StringContent(string.Empty), "LoaderVersion");
 
         var response = await _httpClient.PostAsync("/api/v1/profiles", profile);
 

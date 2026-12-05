@@ -5,6 +5,7 @@ public class MaintenanceService(IServiceProvider services, ILogger<MaintenanceSe
 {
     private const string StateKey = "alert-state";
     private static readonly TimeSpan Period = TimeSpan.FromMinutes(5);
+    private const long CompactFrom = 100L * 1024 * 1024;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -17,6 +18,7 @@ public class MaintenanceService(IServiceProvider services, ILogger<MaintenanceSe
 
             do
             {
+                await Step("отчёты об ошибках", PurgeReports);
                 await Step("резервная копия", Backup);
                 await Step("очистка журнала", Purge);
                 await Step("оповещения", Alert);
@@ -45,7 +47,23 @@ public class MaintenanceService(IServiceProvider services, ILogger<MaintenanceSe
         var backups = services.GetRequiredService<BackupService>();
 
         if (IsBackupDue(backups.GetSettings(), backups.List(), DateTime.UtcNow))
+        {
             await backups.Create("auto");
+            Compact();
+        }
+    }
+
+    /// <summary>Right after the daily copy: removed records leave empty pages which SQLite never returns.</summary>
+    private void Compact()
+    {
+        var browser = services.GetRequiredService<DatabaseBrowser>();
+        var empty = browser.Overview()
+            .FirstOrDefault(c => c.Id == AdminPaths.GameDatabase)?.ReclaimableBytes ?? 0;
+
+        if (empty <= CompactFrom) return;
+
+        var (before, after) = browser.Compact();
+        logger.LogInformation("База сжата: {Before} -> {After} байт", before, after);
     }
 
     /// <summary>One copy a day after the chosen hour, and one right away when there is none at all.</summary>
@@ -59,6 +77,13 @@ public class MaintenanceService(IServiceProvider services, ILogger<MaintenanceSe
         if (now < scheduled) scheduled = scheduled.AddDays(-1);
 
         return !existing.Any(c => c.Kind == "auto" && c.CreatedAt >= scheduled);
+    }
+
+    private Task PurgeReports()
+    {
+        services.GetRequiredService<ReportGate>().Purge();
+
+        return Task.CompletedTask;
     }
 
     private Task Purge()

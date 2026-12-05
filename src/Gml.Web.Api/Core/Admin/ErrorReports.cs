@@ -19,14 +19,17 @@ public record ErrorEvent(string Id, DateTime Date, string? PcName, string? Windo
     List<RelatedPlayer> Players);
 
 public record ErrorGroup(string Key, string Source, string? Type, string? Message, ErrorDiagnosis Diagnosis,
-    int Count, int Devices, DateTime FirstSeen, DateTime LastSeen);
+    int Count, int Devices, DateTime FirstSeen, DateTime LastSeen, long Repeats = 0);
+
+public record WatchedReport(ErrorEvent Event, string? Type, string? Message, string StackTrace,
+    ErrorDiagnosis Diagnosis);
 
 public record ErrorGroupDetails(ErrorGroup Group, string StackTrace, List<ErrorEvent> Events);
 
 public record ServerEvent(DateTime Date, string Type, string Message, string? Details, ErrorDiagnosis? Diagnosis);
 
 /// <summary>Reports of the launcher and of the server, grouped and explained.</summary>
-public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths)
+public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths, ReportGate gate)
 {
     private const int EventLimit = 100;
 
@@ -35,8 +38,10 @@ public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths)
 
     public async Task<List<ErrorGroup>> Groups(int days)
     {
+        var repeats = gate.Repeats();
+
         return (await Load(days))
-            .Select(Summarize)
+            .Select(group => Summarize(group) with { Repeats = repeats.GetValueOrDefault(group.Key) })
             .OrderByDescending(c => c.Diagnosis.Severity)
             .ThenByDescending(c => c.LastSeen)
             .ToList();
@@ -56,12 +61,33 @@ public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths)
             .Select(bug => ToEvent(bug, users, linking))
             .ToList();
 
-        var sample = bugs.Bugs.MaxBy(c => c.SendAt)!;
-        var stack = string.Join(Environment.NewLine, Frames(sample).Reverse()
-            .Select(c => c.File is null ? c.Function : $"{c.Function}  [{c.File}:{c.Line}]"));
-
-        return new ErrorGroupDetails(Summarize(bugs), stack, events);
+        return new ErrorGroupDetails(
+            Summarize(bugs) with { Repeats = gate.Repeats().GetValueOrDefault(key) },
+            Stack(bugs.Bugs.MaxBy(c => c.SendAt)!), events);
     }
+
+    /// <summary>Reports of one watched player, newest first and complete.</summary>
+    public async Task<List<WatchedReport>> Watched(string value)
+    {
+        var bugs = (await Load(ReportGate.WatchDays))
+            .SelectMany(c => c.Bugs)
+            .Where(c => c.Details is not null && c.Details.TryGetValue(ReportGate.WatchKey, out var watched) &&
+                        string.Equals(watched, value, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(c => c.SendAt)
+            .Take(EventLimit)
+            .ToList();
+
+        if (bugs.Count == 0) return [];
+
+        var users = (await gmlManager.Users.GetUsers()).OfType<AuthUser>().ToList();
+        var linking = new AccountLinking(users);
+
+        return bugs.Select(bug => new WatchedReport(ToEvent(bug, users, linking), bug.Exceptions.First().Type,
+            bug.Exceptions.First().ValueData, Stack(bug), Diagnose(bug))).ToList();
+    }
+
+    private static string Stack(IBugInfo bug) => string.Join(Environment.NewLine, Frames(bug).Reverse()
+        .Select(c => c.File is null ? c.Function : $"{c.Function}  [{c.File}:{c.Line}]"));
 
     /// <summary>"Solved": the reports of one group are removed, the others stay.</summary>
     public async Task<int> Remove(string key, int days)
@@ -69,6 +95,8 @@ public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths)
         var bugs = (await Load(days)).FirstOrDefault(c => c.Key == key);
 
         if (bugs is null) return 0;
+
+        gate.Forget(key);
 
         using var connection = AdminPaths.Open(paths.GameDatabasePath);
 
@@ -142,7 +170,7 @@ public partial class ErrorReports(IGmlManager gmlManager, AdminPaths paths)
             .ToList();
     }
 
-    private static string Key(IBugInfo bug)
+    internal static string Key(IBugInfo bug)
     {
         var exception = bug.Exceptions.First();
         // Numbers, paths and quoted values differ between players and must not split one problem.

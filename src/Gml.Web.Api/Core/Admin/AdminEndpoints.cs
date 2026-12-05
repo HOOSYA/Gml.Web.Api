@@ -9,6 +9,8 @@ namespace Gml.Web.Api.Core.Admin;
 
 public record CleanupRequest(CleanupCriteria Criteria, string Confirmation);
 
+public record WatchRequest(string Value, int Hours);
+
 public static class AdminEndpoints
 {
     public static IServiceCollection AddAdminTools(this IServiceCollection services)
@@ -20,6 +22,7 @@ public static class AdminEndpoints
             .AddSingleton<DatabaseBrowser>()
             .AddSingleton<BackupService>()
             .AddSingleton<PlayerCleanup>()
+            .AddSingleton<ReportGate>()
             .AddSingleton<ErrorReports>()
             .AddSingleton<HealthService>()
             .AddSingleton<AlertSender>()
@@ -150,6 +153,25 @@ public static class AdminEndpoints
 
             return Ok(removed, $"Удалено отчётов: {removed}");
         });
+
+        // How much of the reports is kept, and players whose reports are kept completely
+        admin.MapGet("/report-limits", (ReportGate gate) => Ok(gate.GetLimits()));
+
+        admin.MapPut("/report-limits", (ReportLimits limits, ReportGate gate) =>
+            Ok(gate.SetLimits(limits), "Настройки сохранены"));
+
+        admin.MapGet("/watch", (ReportGate gate) => Ok(gate.Watched()));
+
+        admin.MapPost("/watch", (WatchRequest request, ReportGate gate) =>
+            string.IsNullOrWhiteSpace(request.Value) || request.Value.Length > 100
+                ? Bad("Укажите ник, имя компьютера или IP")
+                : Ok(gate.Watch(request.Value, request.Hours), "Наблюдение включено"));
+
+        admin.MapDelete("/watch", (string value, ReportGate gate) =>
+            Ok(gate.Unwatch(value), "Наблюдение выключено"));
+
+        admin.MapGet("/watch/reports", async (string value, ErrorReports errors) =>
+            Ok(await errors.Watched(value)));
 
         // Journal
         admin.MapGet("/audit", (PanelStore store, string? find, int? offset, int? take) =>

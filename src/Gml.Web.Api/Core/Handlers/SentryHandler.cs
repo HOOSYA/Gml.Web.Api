@@ -23,7 +23,7 @@ public abstract class SentryHandler : ISentryHandler
     // The endpoint is anonymous (players have no panel account), so the size of a report is limited.
     private const int ReportLimit = 2 * 1024 * 1024;
 
-    public static async Task<IResult> CreateBugInfo(HttpContext context, IGmlManager gmlManager, int projectId)
+    public static async Task<IResult> CreateBugInfo(HttpContext context, ReportGate gate, int projectId)
     {
         if (context.Request.ContentLength > ReportLimit) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
 
@@ -43,7 +43,7 @@ public abstract class SentryHandler : ISentryHandler
                             ?? context.Connection.RemoteIpAddress?.ToString();
 
         if (SentryEnvelope.Parse(content, clientAddress) is { } bug)
-            gmlManager.BugTracker.CaptureException(bug);
+            await gate.Receive(bug);
 
         return Results.Empty;
     }

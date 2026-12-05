@@ -21,7 +21,7 @@ public class AdminApiTests
     public void SetUp()
     {
         Environment.SetEnvironmentVariable("SECURITY_KEY", "jkuhbsfgvuk4gfikhn8i7wa34rkbqw23");
-        Environment.SetEnvironmentVariable("PROJECT_NAME", "GmlServer");
+        Environment.SetEnvironmentVariable("PROJECT_NAME", "GmlServerTests");
         Environment.SetEnvironmentVariable("MARKET_ENDPOINT", "https://gml-market.recloud.tech");
         Environment.SetEnvironmentVariable("PROJECT_DESCRIPTION", "GmlServer Description");
         Environment.SetEnvironmentVariable("PROJECT_POLICYNAME", "GmlPolicy");
@@ -53,6 +53,8 @@ public class AdminApiTests
     [TestCase("GET", "/api/v1/admin/health")]
     [TestCase("GET", "/api/v1/admin/alerts")]
     [TestCase("GET", "/api/v1/admin/trash")]
+    [TestCase("GET", "/api/v1/admin/watch")]
+    [TestCase("GET", "/api/v1/admin/report-limits")]
     public async Task AdministrativeEndpointsNeedASignIn(string method, string url)
     {
         var response = await _anonymous.SendAsync(new HttpRequestMessage(new HttpMethod(method), url));

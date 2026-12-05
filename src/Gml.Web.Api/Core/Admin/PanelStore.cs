@@ -41,6 +41,9 @@ public class PanelStore
                     CREATE TABLE IF NOT EXISTS Trash(Id INTEGER PRIMARY KEY AUTOINCREMENT, DeletedAt TEXT NOT NULL,
                         Actor TEXT NOT NULL, Login TEXT NOT NULL, Uuid TEXT, Row TEXT NOT NULL, Reason TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS Settings(Key TEXT PRIMARY KEY, Value TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS Repeats(Fingerprint TEXT PRIMARY KEY, GroupKey TEXT NOT NULL,
+                        Computer TEXT NOT NULL, BugId TEXT NOT NULL, FirstSeen TEXT NOT NULL,
+                        LastSeen TEXT NOT NULL, Skipped INTEGER NOT NULL);
                     """);
                 _initialized = true;
             }

@@ -18,7 +18,7 @@ public partial class AuditMiddleware(RequestDelegate next, ILogger<AuditMiddlewa
     [GeneratedRegex("^/api/v1/(players/(remove|ban|pardon)|admin/players|admin/trash)", RegexOptions.IgnoreCase)]
     private static partial Regex WithBody();
 
-    [GeneratedRegex("^/api/v1/(users/refresh|integrations/auth/(signin|checkToken))|^/api/v1/profiles/(details|info)$",
+    [GeneratedRegex("^/api/v1/(users/refresh|integrations/auth/(signin|checkToken))|^/api/v1/profiles/(details|info)$|^/api/v1/sentry/filter",
         RegexOptions.IgnoreCase)]
     private static partial Regex Skipped();
 
@@ -39,6 +39,8 @@ public partial class AuditMiddleware(RequestDelegate next, ILogger<AuditMiddlewa
         ("admin/database/compact", "Сжатие базы"),
         ("admin/errors", "Очистка ошибок"),
         ("admin/alerts", "Настройка оповещений"),
+        ("admin/watch", "Наблюдение за игроком"),
+        ("admin/report-limits", "Настройка хранения ошибок"),
         ("sentry/clear", "Очистка всех ошибок"),
         ("profiles", "Профили"),
         ("servers", "Игровые серверы"),
