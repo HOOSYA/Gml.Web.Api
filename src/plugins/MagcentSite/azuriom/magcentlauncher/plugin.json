@@ -1,0 +1,13 @@
+{
+    "id": "magcentlauncher",
+    "name": "Magcent Launcher",
+    "description": "Баланс и аватар игрока для лаунчера. Только чтение, доступ по ключу.",
+    "version": "1.0.0",
+    "url": "https://magcent.ru",
+    "authors": ["Magcent"],
+    "azuriom_api": "1.0.0",
+    "providers": [
+        "\\Azuriom\\Plugin\\MagcentLauncher\\Providers\\MagcentLauncherServiceProvider",
+        "\\Azuriom\\Plugin\\MagcentLauncher\\Providers\\RouteServiceProvider"
+    ]
+}

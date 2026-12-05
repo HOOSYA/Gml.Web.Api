@@ -1,0 +1,10 @@
+{
+    "name": "magcent/magcentlauncher",
+    "type": "azuriom-plugin",
+    "description": "Read-only player profile for the Magcent launcher.",
+    "autoload": {
+        "psr-4": {
+            "Azuriom\\Plugin\\MagcentLauncher\\": "src/"
+        }
+    }
+}

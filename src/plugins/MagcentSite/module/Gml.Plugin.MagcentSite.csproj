@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    </ItemGroup>
+
+    <!-- The API already has these loaded. A copy next to the module would give a second
+         IPluginEndpoint type and the endpoint would never be found. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\Gml.Web.Api.EndpointSDK\Gml.Web.Api.EndpointSDK.csproj"
+                          Private="false" ExcludeAssets="runtime"/>
+    </ItemGroup>
+
+</Project>

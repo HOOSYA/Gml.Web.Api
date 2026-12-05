@@ -1,0 +1,9 @@
+{
+  "Id": "6d3c0a52-7f0e-4b9b-9a4e-2f6a1c7d5e10",
+  "Name": "MAGCENT: профиль с сайта",
+  "Description": "Показывает в лаунчере баланс и аватар игрока с magcent.ru.",
+  "ProjectLink": "https://magcent.ru",
+  "IsFree": true,
+  "Price": 0,
+  "Categories": [{ "Id": "1f0b6c1a-9f43-4d3e-8c39-6a2d0b0f7a01", "Name": "Сайт" }]
+}
