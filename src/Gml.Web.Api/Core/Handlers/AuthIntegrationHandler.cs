@@ -46,13 +46,14 @@ public class AuthIntegrationHandler : IAuthIntegrationHandler
                 HttpStatusCode.BadRequest));
         }
 
-        var hostValue = context.Request.Headers["X-Forwarded-Host"].FirstOrDefault();
-        var hostScheme = context.Request.Headers["X-Forwarded-Scheme"].FirstOrDefault();
-        string? host = null;
-        if (!string.IsNullOrWhiteSpace(hostValue) && !string.IsNullOrEmpty(hostScheme))
-        {
-            host = $"{hostScheme}://{hostValue}";
-        }
+        // The host is required: without it every sign in gives the skin a new id but keeps the old external link,
+        // and the profile page of the launcher gets 404. The bundled proxy sends Host and X-Forwarded-Proto only.
+        var headers = context.Request.Headers;
+        var hostValue = headers["X-Forwarded-Host"].FirstOrDefault() ?? context.Request.Host.Value;
+        var hostScheme = headers["X-Forwarded-Scheme"].FirstOrDefault()
+                         ?? headers["X-Forwarded-Proto"].FirstOrDefault()
+                         ?? context.Request.Scheme;
+        var host = string.IsNullOrWhiteSpace(hostValue) ? null : $"{hostScheme}://{hostValue}";
 
         await gmlManager.Profiles.CreateUserSessionAsync(null, player, host);
 
