@@ -225,6 +225,8 @@ public class AdminToolsTests
 
     [TestCase("System.ArgumentOutOfRangeException", "MinimumRamMb cannot be greater than MaximumRamMb", false,
         ErrorSeverity.Warning, ErrorSide.PlayerDevice)]
+    [TestCase("System.ArgumentOutOfRangeException", "MinimumRamMb cannot be greater than MaximumRamMb", true,
+        ErrorSeverity.Warning, ErrorSide.PlayerDevice)]
     [TestCase("System.Threading.Tasks.TaskCanceledException", "The operation was canceled.", false,
         ErrorSeverity.Noise, ErrorSide.Unknown)]
     [TestCase("System.Threading.Tasks.TaskCanceledException", "HttpClient.Timeout of 100 seconds elapsing", false,

@@ -36,7 +36,8 @@ public record ErrorFrame(string? Function, string? File, int Line);
 public static partial class ErrorDiagnostics
 {
     private sealed record Rule(string Pattern, ErrorSeverity Severity, ErrorSide Side, string Title,
-        string Explanation, string Action, bool FromServer = true, bool FromLauncher = true)
+        string Explanation, string Action, bool FromServer = true, bool FromLauncher = true,
+        bool CausedByPlayer = false)
     {
         public Regex Regex { get; } = new(Pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled,
             TimeSpan.FromSeconds(1));
@@ -48,7 +49,9 @@ public static partial class ErrorDiagnostics
         new("MinimumRamMb", ErrorSeverity.Warning, ErrorSide.PlayerDevice,
             "Игре выделено меньше 512 МБ памяти",
             "Лаунчер запросил запуск с памятью меньше минимальной.",
-            "Игроку: в настройках лаунчера включить авто-память или поставить от 1 ГБ."),
+            "Игроку: в настройках лаунчера включить авто-память или поставить от 1 ГБ.",
+            // The server throws it, but the wrong value comes from the settings of the player.
+            CausedByPlayer: true),
         new("not enough space|No space left|ERROR_DISK_FULL|Недостаточно места", ErrorSeverity.Critical,
             ErrorSide.PlayerDevice, "Закончилось место на диске",
             "Файл не записался: на диске нет свободного места.",
@@ -136,7 +139,9 @@ public static partial class ErrorDiagnostics
 
         if (rule is not null)
         {
-            var side = rule.Side == ErrorSide.PlayerDevice && fromServer ? ErrorSide.Server : rule.Side;
+            var side = rule.Side == ErrorSide.PlayerDevice && fromServer && !rule.CausedByPlayer
+                ? ErrorSide.Server
+                : rule.Side;
             result = new ErrorDiagnosis(rule.Severity, side, rule.Title, rule.Explanation, rule.Action, location,
                 component);
         }
