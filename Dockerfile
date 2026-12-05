@@ -13,7 +13,8 @@ WORKDIR /src
 COPY . .
 RUN dotnet restore "src/Gml.Web.Api/Gml.Web.Api.csproj"
 WORKDIR "/src/src/Gml.Web.Api"
-RUN dotnet build "./Gml.Web.Api.csproj" -c $BUILD_CONFIGURATION -o /app/build
+# No separate build step: publish builds anyway, and a shared output folder mixed the two
+# target variants of Gml.Interfaces, which failed the image build at random.
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
