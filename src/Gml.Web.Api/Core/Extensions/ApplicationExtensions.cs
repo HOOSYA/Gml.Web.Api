@@ -3,6 +3,7 @@ using System.Reactive.Subjects;
 using System.Security.Cryptography;
 using System.Text;
 using Gml.Domains.Settings;
+using Gml.Web.Api.Core.Admin;
 using Gml.Web.Api.Core.Authentication;
 using Gml.Web.Api.Core.Authorization;
 using Gml.Web.Api.Core.Hubs;
@@ -34,6 +35,9 @@ public static class ApplicationExtensions
         app.UseAuthentication();
         app.UseAuthorization();
         // app.UseRateLimiter();
+
+        app.UseMiddleware<AuditMiddleware>();
+        app.MapAdminEndpoints();
 
         app.RegisterEndpoints()
             .UseCors(_policyName)
@@ -245,6 +249,7 @@ public static class ApplicationExtensions
             .RegisterRepositories()
             .RegisterValidators()
             .RegisterCors(settings.PolicyName)
+            .AddAdminTools()
             .AddSignalR();
 
         builder.Services.AddAuthorization();

@@ -4,6 +4,8 @@ using AutoMapper;
 using Gml.Dto.Messages;
 using Gml.Dto.Player;
 using Gml.Models.User;
+using Gml.Web.Api.Core.Admin;
+using Gml.Web.Api.Data;
 using Gml.Web.Api.Core.Hubs.Controllers;
 using Gml.Web.Api.Core.Services;
 using GmlCore.Interfaces;
@@ -255,6 +257,9 @@ public class PlayersHandler : IPlayersHandler
     public static async Task<IResult> RemovePlayer(
         IGmlManager gmlManager,
         IMapper mapper,
+        PlayerCleanup cleanup,
+        HttpContext context,
+        DatabaseContext database,
         IList<string> playerUuids)
     {
         if (!playerUuids.Any())
@@ -264,7 +269,7 @@ public class PlayersHandler : IPlayersHandler
         }
 
         var profiles = (await gmlManager.Profiles.GetProfiles()).ToFrozenSet();
-
+        var actor = await AuditMiddleware.Actor(context.User, database);
 
         foreach (var playerUuid in playerUuids)
         {
@@ -279,7 +284,8 @@ public class PlayersHandler : IPlayersHandler
                     HttpStatusCode.BadRequest));
             }
 
-            await gmlManager.Users.RemoveUser(player);
+            // Removed players can be brought back from the trash.
+            cleanup.MoveToTrash(cleanup.LoginsByUuid([playerUuid]), actor, "удаление из списка игроков");
         }
 
         return Results.Ok(ResponseMessage.Create("Пользователь(и) успешно заблокированы", HttpStatusCode.OK));

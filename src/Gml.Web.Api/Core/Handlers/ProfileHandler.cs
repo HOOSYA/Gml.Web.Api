@@ -358,7 +358,8 @@ public class ProfileHandler : IProfileHandler
             ServerPort = createInfoDto.GamePort,
             ScreenHeight = createInfoDto.WindowHeight,
             ScreenWidth = createInfoDto.WindowWidth,
-            MaximumRamMb = createInfoDto.RamSize,
+            // The game does not start with less than the minimum: a broken launcher setting gets the default.
+            MaximumRamMb = createInfoDto.RamSize < 512 ? 1024 : createInfoDto.RamSize,
             MinimumRamMb = 512,
             OsName = osName,
             OsArch = createInfoDto.OsArchitecture
@@ -450,7 +451,7 @@ public class ProfileHandler : IProfileHandler
             ServerPort = createInfoDto.GamePort,
             ScreenHeight = createInfoDto.WindowHeight,
             ScreenWidth = createInfoDto.WindowWidth,
-            MaximumRamMb = createInfoDto.RamSize == 0 ? 1024 : createInfoDto.RamSize,
+            MaximumRamMb = createInfoDto.RamSize < 512 ? 1024 : createInfoDto.RamSize,
             MinimumRamMb = 512,
             OsName = osName,
             OsArch = createInfoDto.OsArchitecture

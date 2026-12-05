@@ -64,6 +64,12 @@ public class AuthHandler : IAuthHandler
         var adminRoleEntity = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Admin");
         var hasAdmins = adminRoleEntity != null && await db.UserRoles.AnyAsync(ur => ur.RoleId == adminRoleEntity.Id);
 
+        // Every account created here gets administrative rights. Open registration is only for the very first
+        // one: afterwards administrators are added by administrators.
+        if (hasAdmins && !httpContext.User.IsInRole("Admin"))
+            return Results.BadRequest(ResponseMessage.Create("Новых администраторов добавляет администратор",
+                HttpStatusCode.BadRequest));
+
         var result = await validator.ValidateAsync(createDto);
 
         if (!result.IsValid)

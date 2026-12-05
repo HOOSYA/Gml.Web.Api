@@ -5,92 +5,45 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AutoMapper;
-using Gml.Core.Launcher;
 using Gml.Domains.Sentry;
 using Gml.Dto.Messages;
 using Gml.Dto.Sentry;
 using Gml.Dto.Sentry.Stats;
-using Gml.Models.Converters;
+using Gml.Web.Api.Core.Admin;
 using Gml.Web.Api.Core.Repositories;
 using Gml.Web.Api.Core.Services;
 using GmlCore.Interfaces;
 using GmlCore.Interfaces.Launcher;
 using GmlCore.Interfaces.Sentry;
-using Newtonsoft.Json;
-using MemoryInfo = Gml.Core.Launcher.MemoryInfo;
 
 namespace Gml.Web.Api.Core.Handlers;
 
 public abstract class SentryHandler : ISentryHandler
 {
+    // The endpoint is anonymous (players have no panel account), so the size of a report is limited.
+    private const int ReportLimit = 2 * 1024 * 1024;
+
     public static async Task<IResult> CreateBugInfo(HttpContext context, IGmlManager gmlManager, int projectId)
     {
-        byte[] compressedData;
+        if (context.Request.ContentLength > ReportLimit) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
 
-        using (var memoryStream = new MemoryStream())
-        {
-            await context.Request.Body.CopyToAsync(memoryStream);
-            compressedData = memoryStream.ToArray();
-        }
+        using var memoryStream = new MemoryStream();
+        await context.Request.Body.CopyToAsync(memoryStream);
+        var body = memoryStream.ToArray();
 
-        string uncompressedContent = await CompressionService.Uncompress(compressedData);
+        if (body.Length > ReportLimit) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
 
-        string[] jsonObjects = uncompressedContent.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        // The SDK compresses the envelope, but is not obliged to.
+        var content = body is [0x1f, 0x8b, ..]
+            ? await CompressionService.Uncompress(body, ReportLimit * 8)
+            : Encoding.UTF8.GetString(body);
 
-        var sentryEvent = JsonConvert.DeserializeObject<SentryEventDto>(jsonObjects[0]);
-        var sentryLength = JsonConvert.DeserializeObject<SentryEventLengthDto>(jsonObjects[1]);
-        var sentryModules = JsonConvert.DeserializeObject<SentryModulesDto>(jsonObjects[2]);
-        var fileContent = string.Empty;
+        var clientAddress = context.Request.Headers["X-Real-IP"].FirstOrDefault()
+                            ?? context.Request.Headers["X-Forwarded-For"].FirstOrDefault()
+                            ?? context.Connection.RemoteIpAddress?.ToString();
 
-        if (jsonObjects.Length >= 4)
-            fileContent = string.Join('\n', jsonObjects.Skip(4).Take(jsonObjects.Length - 4).ToArray());
-
-        if (sentryModules is not null && sentryModules.User.IpAddress.Equals("{{auto}}"))
-            sentryModules.User.IpAddress = context.Request.Headers["X-Forwarded-For"];
-
-        gmlManager.BugTracker.CaptureException(new BugInfo
-        {
-            ProjectType = ProjectType.Launcher,
-            PcName = sentryModules.ServerName ?? "Not found",
-            Username = sentryModules.User.Username ?? "Not found",
-            MemoryInfo = new MemoryInfo
-            {
-                AllocatedBytes = sentryModules.Contexts.MemoryInfo.AllocatedBytes,
-                HighMemoryLoadThresholdBytes = sentryModules.Contexts.MemoryInfo.HighMemoryLoadThresholdBytes,
-                TotalAvailableMemoryBytes = sentryModules.Contexts.MemoryInfo.TotalAvailableMemoryBytes,
-                Compacted = sentryModules.Contexts.MemoryInfo.Compacted,
-                Concurrent = sentryModules.Contexts.MemoryInfo.Concurrent,
-                PauseDurations = sentryModules.Contexts.MemoryInfo.PauseDurations,
-            },
-            Exceptions = sentryModules.Exception.Values.Select(x => new ExceptionReport
-            {
-                Type = x.Type ?? "Not Found",
-                ValueData = x.ValueData ?? "Not Found",
-                Module = x.Module ?? "Not Found",
-                ThreadId = x.ThreadId,
-                Id = x.Id,
-                Crashed = x.Crashed,
-                Current = x.Current,
-                StackTrace = sentryModules.Exception.Values.SelectMany(x => x.Stacktrace?.Frames.Select(frame =>
-                    new StackTrace
-                    {
-                        Filename = frame.Filename,
-                        Function = frame.Function,
-                        Lineno = frame.Lineno,
-                        Colno = frame.Colno,
-                        AbsPath = frame.AbsPath ?? "Not Found",
-                        InApp = frame.InApp,
-                        Package = frame.Package,
-                        InstructionAddr = frame.InstructionAddr,
-                        AddrMode = frame.AddrMode,
-                        FunctionId = frame.FunctionId
-                    }) ?? []) ?? [],
-            }),
-            SendAt = sentryEvent.SentAt,
-            IpAddress = sentryModules.User.IpAddress ?? "Not found",
-            OsVersion = sentryModules.Contexts.Os.RawDescription,
-            OsIdentifier = sentryModules.Contexts.Runtime.Type
-        });
+        if (SentryEnvelope.Parse(content, clientAddress) is { } bug)
+            gmlManager.BugTracker.CaptureException(bug);
 
         return Results.Empty;
     }
