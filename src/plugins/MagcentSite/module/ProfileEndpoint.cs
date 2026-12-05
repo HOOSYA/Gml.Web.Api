@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Gml.Web.Api.EndpointSDK;
@@ -9,8 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Gml.Plugin.MagcentSite;
 
-public record SiteProfile(string Name, decimal Money, string Currency, string Avatar);
-
 /// <summary>
 /// Balance and site avatar of the signed in player. The name comes only from the player's token,
 /// so nobody can ask about somebody else.
@@ -19,8 +16,7 @@ public record SiteProfile(string Name, decimal Money, string Currency, string Av
 public class ProfileEndpoint : IPluginEndpoint
 {
     private static readonly TimeSpan CacheTime = TimeSpan.FromSeconds(30);
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly ConcurrentDictionary<string, (DateTime Until, SiteProfile Profile)> Cache = new();
+    private static readonly ConcurrentDictionary<string, (DateTime Until, string Profile)> Cache = new();
 
     public async Task Execute(HttpContext context, IGmlManager gmlManager, IServiceProvider serviceProvider)
     {
@@ -60,8 +56,9 @@ public class ProfileEndpoint : IPluginEndpoint
 
             using var response = await client.SendAsync(request, context.RequestAborted);
 
-            if (!response.IsSuccessStatusCode ||
-                await response.Content.ReadFromJsonAsync<SiteProfile>(Json) is not { Name: not null } profile)
+            var profile = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : null;
+
+            if (profile is null || !IsProfile(profile))
             {
                 context.Response.StatusCode = StatusCodes.Status502BadGateway;
                 return;
@@ -76,8 +73,17 @@ public class ProfileEndpoint : IPluginEndpoint
         }
     }
 
-    private static Task Write(HttpContext context, SiteProfile profile)
-        => context.Response.WriteAsJsonAsync(profile, Json);
+    private static bool IsProfile(string text)
+    {
+        using var json = JsonDocument.Parse(text);
+        return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("money", out _);
+    }
+
+    private static Task Write(HttpContext context, string profile)
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        return context.Response.WriteAsync(profile);
+    }
 
     // the same key as in plugins/magcentlauncher/key.txt on the site
     private static string? ReadKey()
