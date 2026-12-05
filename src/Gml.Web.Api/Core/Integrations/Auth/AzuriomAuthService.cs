@@ -8,6 +8,9 @@ namespace Gml.Web.Api.Core.Integrations.Auth;
 public class AzuriomAuthService(IHttpClientFactory httpClientFactory, IGmlManager gmlManager)
     : IPlatformAuthService
 {
+    // Shorter than the 60 seconds of the proxy: otherwise the player gets its error page instead of an answer.
+    private static readonly TimeSpan SiteTimeout = TimeSpan.FromSeconds(15);
+
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient();
 
     public async Task<AuthResult> Auth(string login, string password, string? totp = null)
@@ -27,7 +30,19 @@ public class AzuriomAuthService(IHttpClientFactory httpClientFactory, IGmlManage
 
         var content = new StringContent(dto, Encoding.UTF8, "application/json");
 
-        var result = await _httpClient.PostAsync(endpoint, content);
+        _httpClient.Timeout = SiteTimeout;
+
+        HttpResponseMessage result;
+
+        try
+        {
+            result = await _httpClient.PostAsync(endpoint, content);
+        }
+        catch (TaskCanceledException exception)
+        {
+            throw new HttpRequestException(
+                $"Сайт не ответил за {SiteTimeout.TotalSeconds:0} секунд, попробуйте позже", exception);
+        }
 
         var resultContent = await result.Content.ReadAsStringAsync();
 
